@@ -1,0 +1,48 @@
+# FestsEffect to SYSTEM: ASUS Armoury Crate
+
+Role used for testing: standard Windows user, Medium integrity, no UAC prompt.
+Tested on 27 December 2026: Armoury Crate 6.7.6.0, service 6.7.4.0, on a new installation of Windows 11 26H2, build 26300.10253. It was a virtual machine, not ASUS hardware.
+
+The Armoury Crate service runs as SYSTEM and starts a program from a folder that any user can create. The 6.7.x update closed a similar route through the update folder. This route was not closed and still works.
+
+1. The user creates `C:\ProgramData\ASUS\FestsEffect\data` and puts in a copy of an ASUS-signed exe with their own `CommonPlugin.dll` next to it.
+2. The service has to restart to see it. The new check on port 13031 crashes if it can't read the program that connects, so the user can cause that restart.
+3. From another copy of an ASUS-signed exe the user sends `SetFestivalsEffect`. The service starts the planted exe as SYSTEM, and the exe loads the DLL.
+
+## Steps
+
+As the standard user:
+
+    powershell -ExecutionPolicy Bypass -File .\FestsEffectLPE.ps1 -Control
+
+First the control: an effect that does not exist starts nothing.
+
+![Control: an effect name that does not exist starts nothing](images/photo-1-control.png)
+
+Then the same run restarts the service and asks for the planted effect. It took 2 minutes 15 seconds.
+
+![After the restart the service runs the planted files as SYSTEM](images/photo-2-system.png)
+
+The Windows log shows the same: [evidence/admin-view.txt](evidence/admin-view.txt). Clean up with `-Cleanup`.
+
+## Good to know
+
+- Defender was on, had no exclusions and reported nothing.
+- The service restarts by itself only twice in 24 hours. After a third crash it stays off until the next boot.
+- It also worked with the same version on Windows 11 builds 26300.10251 and 26200.10251, and with the older Armoury Crate 6.5.7.0 (2 August 2026, build 26200.8875). I did not test the versions in between.
+
+## Related work
+
+I found no public text about this route (27 December 2026). The closest are CVE-2026-110464, CVE-2026-102438, CVE-2026-112115 and CVE-2026-16727. Their descriptions differ and list older versions, but the details are not public, so I can't rule out the same cause.
+
+## Fix
+
+Let only SYSTEM and administrators write to `C:\ProgramData\ASUS`, and don't start programs from folders users can write to. In the port 13031 check, catch the error and refuse the client.
+
+## What I left out on purpose
+
+This is a report, not a ready-made weapon. ASUS programs use 14 built-in secrets to trust each other. I removed all 14 from `poc/busclient.c`, and I don't say where to find them. Without them the public copy does not build and can't talk to the service. The built files are not included for the same reason.
+
+I did this to protect people who have Armoury Crate installed. The report still shows how the bug works, the proof and how to fix it. The payload only writes its own identity to two files.
+
+Only test on computers you own or are allowed to test.
